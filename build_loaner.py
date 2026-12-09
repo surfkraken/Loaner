@@ -6,7 +6,7 @@ ROOT=pathlib.Path(__file__).resolve().parent
 # The exported template supplies app/client metadata and a tested reminder schema.
 assets=json.loads((ROOT/'build-assets.json').read_text())
 template=assets['metadata']
-BUILD=100
+BUILD=108
 PATH='Loaner.json'
 MANIFEST='https://raw.githubusercontent.com/surfkraken/Loaner/main/latest.json'
 out=[]
@@ -25,14 +25,40 @@ def call(k,n,**d):
  u=uid();add(k,UUID=u,**d);return ref(u,n)
 def text(s,*rs):return call('gettext','Text',WFTextActionText=tok(s,*rs) if rs else s)
 def setvar(n,r):add('setvariable',WFVariableName=n,WFInput=att(r))
+def typed(r,cls):
+ r=copy.deepcopy(r)
+ r.setdefault('Aggrandizements',[]).append({'Type':'WFCoercionVariableAggrandizement','CoercionItemClass':cls})
+ return r
 def start_if(r,code=100,value=None):
+ # Materialize ambiguous dictionary and named variables to a native typed output.
+ # Text output is recognized by the editor; the original variable may be Any.
+ if code in (4,5,8):
+  r=text('\ufffc',r)
+  r=typed(r,'WFStringContentItem')
+  if not isinstance(value,str):
+   value=typed(text('\ufffc',value),'WFStringContentItem')
+ elif code in (0,1,2,3):
+  r=call('detect.number','Numbers',WFInput=att(r))
+  r=typed(r,'WFNumberContentItem')
+  if not isinstance(value,str):
+   value=typed(call('detect.number','Numbers',WFInput=att(value)),'WFNumberContentItem')
  g=uid();d={'WFControlFlowMode':0,'GroupingIdentifier':g,'WFInput':{'Type':'Variable','Variable':att(r)},'WFCondition':code}
- if value is not None:d['WFNumberValue' if code in (0,1,2,3) else 'WFConditionalActionString']=value if isinstance(value,str) else one(value)
+ if value is not None:
+  if code in (0,1,2,3):
+   d['WFNumberValue']=int(value) if isinstance(value,str) else att(value)
+  else:
+   d['WFConditionalActionString']=value if isinstance(value,str) else one(value)
  add('conditional',**d);return g
 def otherwise(g):add('conditional',WFControlFlowMode=1,GroupingIdentifier=g)
 def end(g):add('conditional',WFControlFlowMode=2,GroupingIdentifier=g,UUID=uid())
-def repeat(r):
- g=uid();add('repeat.each',WFControlFlowMode=0,GroupingIdentifier=g,WFInput=att(r));return g
+# Use an explicit index and list item output instead of scope-sensitive Repeat Item.
+def repeat(r,as_text=True):
+ counter='LoopIndex'+str(len(out));setvar(counter,text('0'))
+ g=uid();add('repeat.each',WFControlFlowMode=0,GroupingIdentifier=g,WFInput=att(r))
+ i=call('math','Calculation Result',WFInput=att(typed(var(counter),'WFNumberContentItem')),WFMathOperation='+',WFMathOperand=1)
+ setvar(counter,i)
+ item=call('getitemfromlist','Item from List',WFInput=att(r),WFItemSpecifier='Item At Index',WFItemIndex=att(typed(i,'WFNumberContentItem')))
+ return g,text('\ufffc',item) if as_text else item
 def endrepeat(g):add('repeat.each',WFControlFlowMode=2,GroupingIdentifier=g,UUID=uid())
 def alert(title,msg,*rs):add('alert',WFAlertActionTitle=title,WFAlertActionMessage=tok(msg,*rs) if rs else msg,WFAlertActionCancelButtonShown=False)
 def dictionary(r):return call('detect.dictionary','Dictionary',WFInput=att(r))
@@ -49,11 +75,11 @@ def combine(r):return call('text.combine','Combined Text',text=att(r),WFTextSepa
 def count(r):return call('count','Count',WFInput=att(r),Input=att(r),WFCountType='Items')
 def fileget():return call('documentpicker.open','File',WFGetFilePath=PATH,WFFileErrorIfNotFound=False,WFShowDocumentPicker=False,WFFileStorageService='iCloud Drive')
 def readtext(r):return call('detect.text','Text',WFInput=att(r))
-def save(r):
+def save(r,overwrite=True):
  # Convert dictionary to JSON text, explicitly name the file, then overwrite only on data commits.
  js=readtext(r)
  named=call('setitemname','Renamed Item',WFName=PATH,WFInput=att(js),WFDontIncludeFileExtension=False)
- return call('documentpicker.save','Saved File',WFInput=att(named),WFAskWhereToSave=False,WFFileDestinationPath=PATH,WFSaveFileOverwrite=True,WFFileStorageService='iCloud Drive')
+ return call('documentpicker.save','Saved File',WFInput=att(named),WFAskWhereToSave=False,WFFileDestinationPath=PATH,WFSaveFileOverwrite=overwrite,WFFileStorageService='iCloud Drive')
 def fmt(r,pattern):
  return call('format.date','Formatted Date',WFDate=one(r),WFDateFormatStyle='Custom',WFDateFormat=pattern)
 def choice(r,prompt):return call('choosefromlist','Chosen Item',WFInput=att(r),WFChooseFromListActionPrompt=prompt,WFChooseFromListActionSelectMultiple=False)
@@ -71,53 +97,51 @@ def gear():
  for i in range(32):
   a=2*math.pi*i/32;rad=39 if i%4 in (0,1) else 29;pts.append((64+rad*math.cos(a),64+rad*math.sin(a)))
  d.polygon(pts,fill=(224,232,241));d.ellipse((46,46,82,82),fill=(43,53,70));b=io.BytesIO();im.save(b,'JPEG',quality=90);return base64.b64encode(b.getvalue()).decode()
-photos['Settings']=gear();photos['Report']=photos['View Items Loaned'];photos['Saved JSON']=photos['View Items Loaned'];photos['SurfKraken on GitHub']=logo_b64();photos['Back']=photos['Return an Item']
+photos['Settings']=gear();photos['Saved JSON']=photos['View Items Loaned'];photos['SurfKraken on GitHub']=logo_b64();photos['Back']=photos['Return an Item'];photos['Report Preferences']=photos['Settings'];photos['Clear Returned History']=photos['Return an Item'];photos['Erase All Data']=photos['Quit']
 def menu(items,prompt):
  vc='\r\n'.join(f'BEGIN:VCARD\r\nVERSION:3.0\r\nN:{n};;;;\r\nFN:{n}\r\nORG:{s}\r\nPHOTO;ENCODING=b;TYPE=JPEG:{photos[n]}\r\nEND:VCARD' for n,s in items)+'\r\n'
  v=text(vc);f=call('setitemname','Renamed Item',WFName='Loaner-menu.vcf',WFInput=att(v),WFDontIncludeFileExtension=False)
  c=call('detect.contacts','Contacts',WFInput=att(f));s=choice(c,prompt)
  return call('properties.contacts','Details of Contacts',WFContentItemPropertyName='Name',WFInput=att(s))
-# First-run data creation and optional migration. Never write a new file if an existing one is present.
-get=fileget();g=start_if(get,100)
+# Metadata is the first action; update check precedes all local data access.
+add('comment',WFCommentActionText=f'Loaner\nVersion: 1.0\nBuild: {BUILD}\nBy 🐙SurfKraken\nhttps://github.com/surfkraken/Loaner')
+# Read public manifest only. No loan file or user data enters the updater.
+u=call('url','URL',WFURLActionURL=MANIFEST)
+remote=call('downloadurl','Contents of URL',WFURL=one(u),WFHTTPMethod='GET')
+raw=readtext(remote)
+sig=match(raw,r'"build"\s*:\s*[0-9]+\s*(?=[,}])');valid=start_if(sig)
+build=call('detect.number','Numbers',WFInput=att(sig));new=start_if(build,2,str(BUILD))
+# Extract only a signed iCloud shortcut URL; blank or malformed URLs are ignored.
+urlfield=match(raw,r'"url"\s*:\s*"https://www\.icloud\.com/shortcuts/[0-9a-fA-F]{32}"')
+haslink=start_if(urlfield)
+link=replace(urlfield,r'^"url"\s*:\s*"|"$','',True)
+options=text('Install Update\nContinue with Current Version')
+spl=call('text.split','Split Text',text=one(options),WFTextSeparator='New Lines')
+prompt=text('Loaner build \ufffc is available. Your saved data stays untouched.',build)
+pick=call('choosefromlist','Chosen Item',WFInput=att(spl),WFChooseFromListActionPrompt=one(prompt),WFChooseFromListActionSelectMultiple=False)
+install=start_if(pick,4,'Install Update');openurl(link);add('exit');end(install)
+end(haslink);end(new);end(valid)
+# Only create a database if missing; initial save can never overwrite.
+get=fileget();g=start_if(get,101)
+fresh=dictionary(text('{"schema":"1","report_days":"90"}'))
+save(fresh,overwrite=False)
+end(g)
+# Always reload the canonical file, including after first-run initialization.
+get=fileget();present=start_if(get)
 d=dictionary(get);setvar('LoanData',d)
 schema=value(var('LoanData'),'schema');bad=start_if(schema,5,'1')
 alert('Loaner data needs attention','The saved file is not a supported Loaner JSON file. Nothing has been changed. Open Files and keep a backup before repairing it.');add('exit');end(bad)
-otherwise(g)
-d=dictionary(text('{"schema":"1"}'));setvar('LoanData',d)
-# Original Loner note is only read during initialization and is never edited or deleted.
-nd=copy.deepcopy(assets['legacy_note_filter'])
-note=call('filter.notes','Note',**nd);m=start_if(note)
-note_body=readtext(note)
-legacy=match(note_body,r'(?m)^[\t \u00a0]*(?:[•·\-][\t \u00a0]*)?(?:\[RETURNED\][\t \u00a0]+)?[A-Za-z]{3,9}[\t \u00a0]+\d{1,2},[\t \u00a0]+\d{4}[\t \u00a0]*\|[^\r\n|]+\|[^\r\n]+')
-mi=start_if(legacy)
-rr=repeat(legacy)
-clean=replace(var('Repeat Item'),r'^[\t \u00a0]*(?:[•·\-][\t \u00a0]*)?','',True)
-ret=start_if(clean,8,'[RETURNED]');setvar('LegacyEntry',clean)
-otherwise(ret);setvar('LegacyEntry',text('[OUT] \ufffc',clean));end(ret)
-key=text('legacy_\ufffc',var('Repeat Index'));updated=setvalue(var('LoanData'),key,var('LegacyEntry'));setvar('LoanData',updated);endrepeat(rr)
-cnt=count(legacy);alert('Loan history migrated','Imported \ufffc existing entries into Loaner.json. Your original note was left untouched.',cnt)
-otherwise(mi);alert('Legacy note preserved','No loan lines could be read from your old note. Nothing in the note was changed. You can add the items to Loaner manually.');end(mi)
-end(m)
-save(var('LoanData'))
-end(g)
-# Startup-only GYAU-style update check. Parse only a valid build signature.
-# User data is not passed into or touched by any update action.
-# GitHub search returns an empty result list even before the first repository publication.
-probe=call('url','URL',WFURLActionURL='https://api.github.com/search/repositories?q=Loaner+user%3Asurfkraken')
-pr=call('downloadurl','Contents of URL',WFURL=one(probe),WFHTTPMethod='GET')
-pt=readtext(pr);repo=match(pt,r'"full_name"\s*:\s*"surfkraken/Loaner"');exists=start_if(repo)
-u=call('url','URL',WFURLActionURL=MANIFEST)
-remote=call('downloadurl','Contents of URL',WFURL=one(u),WFHTTPMethod='GET')
-raw=readtext(remote);sig=match(raw,r'"build"\s*:\s*\d+');valid=start_if(sig)
-manifest=dictionary(raw);build=value(manifest,'build');new=start_if(build,2,str(BUILD))
-link=value(manifest,'url');haslink=start_if(link,8,'https://www.icloud.com/shortcuts/')
-notes=value(manifest,'release_notes')
-alert('Loaner update available','Build \ufffc is ready.\n\n\ufffc\n\nTap OK to install. Your saved Loaner.json will not be changed.',build,notes)
-openurl(link);add('exit');end(haslink);end(new);end(valid)
-end(exists)
-# Circular main menu.
+otherwise(present);alert('Loaner data unavailable','Could not open Loaner.json. No loan data has been changed.');add('exit');end(present)
+# Persistent report preference, backward compatible.
+vals=value(var('LoanData'),which='All Keys');keys=combine(vals)
+prefkey=match(keys,r'(?m)^report_days$');g=start_if(prefkey)
+pref=value(var('LoanData'),'report_days');setvar('ReportDays',pref)
+otherwise(g);setvar('ReportDays',text('90'));end(g)
+# Circular main and settings menus, using one navigation state.
+setvar('MenuScreen',text('main'))
 loop=uid();add('repeat.count',WFRepeatCount=9999,WFControlFlowMode=0,GroupingIdentifier=loop)
-sel=menu([('Loan an Item','Log it. Set the reminder.'),('View Items Loaned','See all your stuff'),('Return an Item','Got it back? Mark it.'),('Settings','Report, data file and SurfKraken'),('Quit','Close Loaner')],'Loaner\nTrack your shit')
+main_screen=start_if(var('MenuScreen'),4,'main')
+sel=menu([('Loan an Item','Log it. Set the reminder.'),('View Items Loaned','See all your stuff'),('Return an Item','Got it back? Mark it.'),('Settings','Preferences, data and SurfKraken'),('Quit','Close Loaner')],'Loaner\nTrack your shit')
 # Loan action: save first, then create a reminder. Data stays independent of release.
 g=start_if(sel,4,'Loan an Item')
 item=call('ask','Provided Input',WFInputType='Text',WFAskActionPrompt='What did you loan?')
@@ -135,7 +159,7 @@ time=text('\ufffc 5:00 PM',due)
 add('addnewreminder',UUID=uid(),WFCalendarItemCalendar='Reminders',WFAlertEnabled='Alert',WFCalendarItemTitle=tok('Loaner: Get \ufffc back from \ufffc (loaned \ufffc)',item,person,fd),WFAlertCustomTime=one(time))
 alert('Loan recorded','\ufffc\nLoaned to: \ufffc\nDate: \ufffc\n\nReturn reminder: \ufffc at 5:00 PM.',item,person,fd,due)
 end(g)
-# Groups are derived from saved JSON, not Notes or a second database.
+# Groups are derived from saved JSON, not a second database.
 def groups():
  vals=value(var('LoanData'),which='All Values');joined=combine(vals)
  active=match(joined,r'(?m)^\[OUT\] [^\r\n]+');returned=match(joined,r'(?m)^\[RETURNED\] [^\r\n]+')
@@ -149,33 +173,123 @@ def html_rows(matches,empty):
  otherwise(cond);setvar('HTMLRows',text('<p style="color:#8491a3;font-style:italic">'+empty+'</p>'));end(cond)
  # Snapshot before the other group overwrites the temporary variable.
  return text('\ufffc',var('HTMLRows'))
+def namedrow(row,stamp):
+ name=text('\ufffc.txt',stamp)
+ return call('setitemname','Renamed Item',WFName=one(name),WFInput=att(row),WFDontIncludeFileExtension=False)
+def appendrow(bucket,row,stamp):
+ f=namedrow(row,stamp)
+ add('appendvariable',WFVariableName=bucket,WFInput=att(f))
+def sortedrows(bucket,order,pattern):
+ # All files here are transient objects, not filesystem writes.
+ inp=att(var(bucket))
+ sortedfiles=call('filter.files','Files',WFContentItemInputParameter=inp,WFContentItemSortProperty='Name',WFContentItemSortOrder=order,WFContentItemLimitEnabled=False)
+ setvar('SortedLines',text(''))
+ g,rawitem=repeat(sortedfiles,False)
+ body=readtext(rawitem)
+ setvar('SortedLines',text('\ufffc\n\ufffc',var('SortedLines'),body))
+ endrepeat(g)
+ return match(var('SortedLines'),pattern)
 def report():
  active,returned=groups();ac=count(active);rc=count(returned)
- ar=html_rows(active,'Nothing currently out.');rr=html_rows(returned,'No returned items yet.')
- h=text('''<!DOCTYPE html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:-apple-system,BlinkMacSystemFont,Arial;font-size:17px;color:#182232;background:#f2f5f8;margin:16px"><div style="background:#111b2c;color:#fff;border-radius:20px;padding:23px"><img width="74" height="74" style="border-radius:16px;float:right" src="data:image/jpeg;base64,'''+logo_b64()+'''"><div style="font-size:30px;font-weight:800;color:#a4ef36">LOANER</div><div style="font-size:15px;color:#d5dfeb">Track your shit</div><p style="font-size:13px;color:#aebacb">PERSONAL LOAN REPORT</p></div><table width="100%" cellspacing="10"><tr><td style="background:#fff1d8;border-radius:15px;padding:16px;color:#8e4b07"><b style="font-size:33px">\ufffc</b><br>STILL OUT</td><td style="background:#daf7e7;border-radius:15px;padding:16px;color:#136944"><b style="font-size:33px">\ufffc</b><br>RETURNED</td></tr></table><div style="padding:15px;background:#fff;border-radius:14px"><h2 style="color:#b56b11;font-size:21px">STILL OUT</h2>\ufffc</div><br><div style="padding:15px;background:#fff;border-radius:14px"><h2 style="color:#13834f;font-size:21px">RETURNED</h2>\ufffc</div><p style="text-align:center;color:#69768c;font-size:13px">🐙SurfKraken · Your data stays in Files</p></body></html>''',ac,rc,ar,rr)
- rich=call('getrichtextfromhtml','Rich Text from HTML',WFInput=att(h));add('previewdocument',WFInput=att(rich))
+ sentinel=text('Loaner report marker')
+ setvar('OutFiles',namedrow(sentinel,text('99999999')))
+ setvar('ReturnFiles',namedrow(sentinel,text('00000000')))
+ # Sort outstanding by the actual date typed when lending, not storage order.
+ have=start_if(active);r,row=repeat(active)
+ loantext=replace(row,r'^\[OUT\] ([^|]+) \|.*$','$1',True)
+ loan=call('detect.date','Dates',WFInput=att(loantext))
+ good=start_if(loan);appendrow('OutFiles',row,fmt(loan,'yyyyMMdd'))
+ otherwise(good);appendrow('OutFiles',row,text('99999998'));end(good)
+ endrepeat(r);end(have)
+ # Return date is stored separately; leave original loan date intact.
+ shown=start_if(var('ReportDays'),5,'0')
+ setvar('Cutoff',text('0'))
+ now=call('date','Date')
+ for days in (30,90,365):
+  g=start_if(var('ReportDays'),4,str(days))
+  dt=call('adjustdate','Adjusted Date',WFDate=one(now),WFAdjustOperation='Subtract',WFDuration={'Value':{'Unit':'days','Magnitude':str(days+1)},'WFSerializationType':'WFQuantityFieldValue'})
+  setvar('Cutoff',fmt(dt,'yyyyMMdd'));end(g)
+ keys=value(var('LoanData'),which='All Keys');keytext=combine(keys)
+ dates=match(keytext,r'(?m)^returned_at_[^\r\n]+')
+ have=start_if(dates);r,loopitem=repeat(dates)
+ validkey=start_if(loopitem);stamp=value(var('LoanData'),loopitem)
+ recent=start_if(stamp,2,var('Cutoff'))
+ loan_key=replace(loopitem,'^returned_at_','',True)
+ row=value(var('LoanData'),loan_key);valid=start_if(row,8,'[RETURNED]')
+ displaystamp=replace(stamp,r'^(\d{4})(\d{2})(\d{2})$','$1-$2-$3',True)
+ decorated=text('\ufffc | Returned: \ufffc',row,displaystamp)
+ appendrow('ReturnFiles',decorated,stamp)
+ end(valid);end(recent);end(validkey);endrepeat(r);end(have)
+ # Legacy rows without a known actual return date appear only in All history.
+ allhistory=start_if(var('ReportDays'),4,'all')
+ loans=match(keytext,r'(?m)^(?:loan_|legacy_)[^\r\n]+')
+ have=start_if(loans);r,key=repeat(loans)
+ row=value(var('LoanData'),key);returnedrow=start_if(row,8,'[RETURNED]')
+ returnkey=text('returned_at_\ufffc',key);pat=text('(?m)^\ufffc$',returnkey)
+ # The key is a generated timestamp or legacy index, not arbitrary user text.
+ found=call('text.match','Matches',text=one(keytext),WFMatchTextPattern=one(pat),WFMatchTextCaseSensitive=True)
+ missing=start_if(found,101)
+ appendrow('ReturnFiles',text('\ufffc | Return date unknown',row),text('00000001'))
+ end(missing);end(returnedrow);endrepeat(r);end(have);end(allhistory);end(shown)
+ sortedactive=sortedrows('OutFiles','A to Z',r'(?m)^\[OUT\] [^\r\n]+')
+ sortedreturned=sortedrows('ReturnFiles','Z to A',r'(?m)^\[RETURNED\] [^\r\n]+')
+ ar=html_rows(sortedactive,'Nothing currently out.');rr=html_rows(sortedreturned,'No returned items in this report window.')
+
+ h=text('''<!DOCTYPE html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:-apple-system,BlinkMacSystemFont,Arial;font-size:17px;color:#182232;background:#f2f5f8;margin:16px"><div style="background:#111b2c;color:#fff;border-radius:20px;padding:23px"><img width="74" height="74" style="border-radius:16px;float:right" src="data:image/jpeg;base64,'''+logo_b64()+'''"><div style="font-size:30px;font-weight:800;color:#a4ef36">LOANER</div><div style="font-size:15px;color:#d5dfeb">Track your shit</div><p style="font-size:13px;color:#aebacb">PERSONAL LOAN REPORT</p></div><table width="100%" cellspacing="10"><tr><td style="background:#fff1d8;border-radius:15px;padding:16px;color:#8e4b07"><b style="font-size:33px">\ufffc</b><br>STILL OUT</td><td style="background:#daf7e7;border-radius:15px;padding:16px;color:#136944"><b style="font-size:33px">\ufffc</b><br>TOTAL RETURNED</td></tr></table><div style="padding:15px;background:#fff;border-radius:14px"><h2 style="color:#b56b11;font-size:21px">STILL OUT</h2><p style="color:#69768c;font-size:13px">Oldest loan first</p>\ufffc</div><br><div style="padding:15px;background:#fff;border-radius:14px"><h2 style="color:#13834f;font-size:21px">RETURNED</h2><p style="color:#69768c;font-size:13px">Latest return first · Original loan date shown first</p>\ufffc</div><p style="text-align:center;color:#69768c;font-size:13px">🐙SurfKraken · Your data stays in Files</p></body></html>''',ac,rc,ar,rr)
+ rich=call('getrichtextfromhtml','Rich Text from HTML',WFHTML=one(h));add('previewdocument',WFInput=att(rich))
 # View report, stay inside Shortcuts.
 g=start_if(sel,4,'View Items Loaned');report();end(g)
-# Return: select one active string, find its unique storage key, update in-place (not the note).
+# Return: select one active string, find its unique storage key, update in-place.
 g=start_if(sel,4,'Return an Item');active,_=groups();have=start_if(active)
 chosen=choice(active,'Which item came back?');returned=replace(chosen,r'^\[OUT\] ','[RETURNED] ',True)
 keylist=value(var('LoanData'),which='All Keys');setvar('DidReturn',text('0'))
-rr=repeat(keylist);pending=start_if(var('DidReturn'),4,'0')
-current=value(var('LoanData'),var('Repeat Item'))
+rr,loopitem=repeat(keylist);pending=start_if(var('DidReturn'),4,'0')
+validkey=start_if(loopitem);current=value(var('LoanData'),loopitem)
 same=start_if(current,4,chosen)
-updated=setvalue(var('LoanData'),var('Repeat Item'),returned);setvar('LoanData',updated);setvar('DidReturn',text('1'))
-end(same);end(pending);endrepeat(rr)
+updated=setvalue(var('LoanData'),loopitem,returned);setvar('LoanData',updated)
+returnkey=text('returned_at_\ufffc',loopitem);today=call('date','Date');returnstamp=fmt(today,'yyyyMMdd')
+updated=setvalue(var('LoanData'),returnkey,returnstamp);setvar('LoanData',updated);setvar('DidReturn',text('1'))
+end(same);end(validkey);end(pending);endrepeat(rr)
 done=start_if(var('DidReturn'),4,'1');save(var('LoanData'));alert('Returned','\ufffc\n\nSaved to Loaner.json.',returned)
 otherwise(done);alert('Item not changed','The selected loan could not be located. Your saved data is unchanged.');end(done)
 otherwise(have);alert('Nothing out','All recorded loans have been returned.');end(have);end(g)
 # Settings submenu. Links and report; no manual update item.
-g=start_if(sel,4,'Settings')
-st=menu([('Report','Still out and returned'),('Saved JSON','View or share your saved data'),('SurfKraken on GitHub','Explore more shortcuts'),('Back','Main menu')],'Loaner | Settings')
-sg=start_if(st,4,'Report');report();end(sg)
-sg=start_if(st,4,'Saved JSON');f=fileget();add('previewdocument',WFInput=att(f));end(sg)
-sg=start_if(st,4,'SurfKraken on GitHub');openurl('https://github.com/surfkraken');add('exit');end(sg)
-end(g)
+g=start_if(sel,4,'Settings');setvar('MenuScreen',text('settings'));end(g)
 g=start_if(sel,4,'Quit');add('exit');end(g)
+end(main_screen)
+g=start_if(var('MenuScreen'),4,'settings')
+st=menu([('Report Preferences','Choose how much history to show'),('Clear Returned History','Remove completed loans only'),('Saved JSON','View or share your saved data'),('Erase All Data','Reset your entire loan history'),('SurfKraken on GitHub','Explore more shortcuts'),('Back','Main menu')],'Loaner | Settings')
+sg=start_if(st,4,'Report Preferences')
+options=text('Outstanding items only\nLast 30 days\nLast 90 days\nLast year\nAll returned items')
+spl=call('text.split','Split Text',text=one(options),WFTextSeparator='New Lines')
+pick=choice(spl,'Returned history to display')
+for label,days in [('Outstanding items only','0'),('Last 30 days','30'),('Last 90 days','90'),('Last year','365'),('All returned items','all')]:
+ pg=start_if(pick,4,label);setvar('ReportDays',text(days));updated=setvalue(var('LoanData'),'report_days',var('ReportDays'));setvar('LoanData',updated);save(var('LoanData'));alert('Report preference saved',label);end(pg)
+end(sg)
+sg=start_if(st,4,'Clear Returned History')
+confirm=call('ask','Provided Input',WFInputType='Text',WFAskActionPrompt='Permanently delete returned history only? Outstanding loans stay. Type CLEAR exactly (case-sensitive, all capitals) to confirm.')
+exact=match(confirm,r'\ACLEAR\z');ok=start_if(exact)
+original_active,_=groups();original_count=count(original_active)
+fresh=dictionary(text('{"schema":"1"}'));setvar('CleanData',fresh)
+updated=setvalue(var('CleanData'),'report_days',var('ReportDays'));setvar('CleanData',updated)
+keys=value(var('LoanData'),which='All Keys');r,loopitem=repeat(keys)
+validkey=start_if(loopitem);row=value(var('LoanData'),loopitem);active=start_if(row,8,'[OUT]')
+updated=setvalue(var('CleanData'),loopitem,row);setvar('CleanData',updated);end(active);end(validkey);endrepeat(r)
+cleanvals=value(var('CleanData'),which='All Values');cleanlines=combine(cleanvals)
+cleanactive=match(cleanlines,r'(?m)^\[OUT\] [^\r\n]+');cleancount=count(cleanactive)
+verified=start_if(cleancount,4,original_count)
+setvar('LoanData',var('CleanData'));save(var('LoanData'));alert('History cleared','Returned loans deleted. Outstanding loans are unchanged.')
+otherwise(verified);alert('History not cleared','Outstanding loan verification failed. Your saved file was not changed.');end(verified)
+otherwise(ok);alert('Operation not completed','Incorrect confirmation. Type CLEAR exactly in capital letters. No data was deleted.');end(ok);end(sg)
+sg=start_if(st,4,'Erase All Data')
+confirm=call('ask','Provided Input',WFInputType='Text',WFAskActionPrompt='Permanently erase every loan and reset report preferences? Existing Apple Reminders are not deleted. Type ERASE exactly (case-sensitive, all capitals) to confirm.')
+exact=match(confirm,r'\AERASE\z');ok=start_if(exact)
+setvar('LoanData',dictionary(text('{"schema":"1","report_days":"90"}')));setvar('ReportDays',text('90'));save(var('LoanData'));alert('Loaner reset','All loan history erased.')
+otherwise(ok);alert('Operation not completed','Incorrect confirmation. Type ERASE exactly in capital letters. No data was deleted.');end(ok);end(sg)
+sg=start_if(st,4,'Saved JSON');f=fileget();add('previewdocument',WFInput=att(f));end(sg)
+sg=start_if(st,4,'SurfKraken on GitHub');openurl('https://github.com/surfkraken');add('waittoreturn');end(sg)
+sg=start_if(st,4,'Back');setvar('MenuScreen',text('main'));end(sg)
+end(g)
 add('repeat.count',WFControlFlowMode=2,GroupingIdentifier=loop,UUID=uid())
 # Structural verification, including token offset and branch integrity.
 seen=set();stack=[]

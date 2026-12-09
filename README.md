@@ -12,8 +12,8 @@ Loaner is an Apple Shortcut that tracks what you've lent out, who has it, when t
 - **Loan an item:** Enter the item, loan date and borrower.
 - **Two-week reminders:** Loaner creates an Apple Reminder for 14 days after the loan date at 5 p.m.
 - **Return an item:** Pick an outstanding loan and mark it returned. Your history is preserved.
-- **Loan report:** See outstanding and returned items in a clean, color-coded report.
-- **Settings:** Preview or share your JSON data, view the report, and visit SurfKraken on GitHub.
+- **Loan report:** See outstanding loans oldest first and returned items newest first, including their return dates.
+- **Settings:** Choose how much returned history to show (90 days by default), preview or share your JSON, clear completed loans, reset your data with typed confirmation, and visit SurfKraken on GitHub.
 - **Circular menus:** Keep working without restarting the shortcut.
 - **Automatic update check:** Loaner checks GitHub at startup, offering the latest signed iCloud download when a newer build is available.
 
@@ -25,23 +25,25 @@ Loaner is an Apple Shortcut that tracks what you've lent out, who has it, when t
 
 ## Installation
 
-The signed iCloud installation link will be added after the first build has been signed and tested. Developers can download the unsigned `Loaner.shortcut` from this repository for signing.
+[Download Loaner for Apple Shortcuts](https://www.icloud.com/shortcuts/78b37cc7123245f79ace44a0fea8219c)
 
-On first run, allow access to Files and Reminders. Loaner also attempts a one-time migration of your old Loner note, if one exists. That note is left untouched.
+On first run, allow access to Files and Reminders.
 
 ## Your data
 
 Loaner saves a separate `Loaner.json` file in the Shortcuts folder in Files (iCloud Drive). It is not uploaded to GitHub or sent to an external service. iCloud may sync it between your own devices.
 
-The JSON file is created only when missing. Updates install a new shortcut, not a new database. Your existing loan history remains in the same file. You can preview or share a copy from Settings.
+The JSON file is created only when missing, without overwriting an existing file. Updates install a new shortcut, not a new database. Your existing loan history remains in the same file. You can preview or share a copy from Settings.
 
 Example (fictional data):
 
 ```json
 {
   "schema": "1",
+  "report_days": "90",
   "loan_20261209101500000": "[OUT] Dec 9, 2026 | Alex | Socket set",
-  "loan_20261209101600000": "[RETURNED] Dec 8, 2026 | Sam | Oscillating tool"
+  "loan_20261209101600000": "[RETURNED] Dec 8, 2026 | Sam | Oscillating tool",
+  "returned_at_loan_20261209101600000": "20261209"
 }
 ```
 
