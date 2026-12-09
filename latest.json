@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "build": 100,
+  "url": "",
+  "release_notes": "Initial Loaner release: persistent JSON, automatic returns, two-week reminders, circular vCard menus and a loan report."
+}
