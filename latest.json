@@ -1,6 +1,6 @@
 {
   "version": 1,
   "build": 108,
-  "url": "https://www.icloud.com/shortcuts/06816c9913814014be288070b650ba77",
+  "url": "https://www.icloud.com/shortcuts/887b2286a7b746feb339206f050d08ab",
   "release_notes": "Chronological loan and return reports, configurable returned history (90 days default), persistent Settings navigation, case-sensitive deletion safeguards and protected JSON data. Corrected startup update check to compare numeric build values directly from the GitHub JSON manifest."
 }
