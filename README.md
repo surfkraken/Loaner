@@ -5,54 +5,91 @@
   <p>Stop wondering who borrowed your tools. Loaner remembers for you.</p>
 </div>
 
-## What it does
+Ever go looking for your drill, ladder or socket set, only to realize someone borrowed it? Loaner is an Apple Shortcut that remembers what you lent out, who has it and when you should get it back.
 
-Loaner is an Apple Shortcut that tracks what you've lent out, who has it, when they borrowed it, and whether they've returned it.
+## 🔧 Install the Shortcut
 
-- **Loan an item:** Enter the item, loan date and borrower.
-- **Two-week reminders:** Loaner creates an Apple Reminder for 14 days after the loan date at 5 p.m.
-- **Return an item:** Pick an outstanding loan and mark it returned. Your history is preserved.
-- **Loan report:** See outstanding loans oldest first and returned items newest first, including their return dates.
-- **Settings:** Choose how much returned history to show (90 days by default), preview or share your JSON, clear completed loans, reset your data with typed confirmation, and visit SurfKraken on GitHub.
-- **Circular menus:** Keep working without restarting the shortcut.
-- **Automatic update check:** Loaner checks GitHub at startup, offering the latest signed iCloud download when a newer build is available.
+### [Download Loaner](https://www.icloud.com/shortcuts/887b2286a7b746feb339206f050d08ab)
 
-## The loan report
+Open the link on your iPhone or iPad, add Loaner to Apple Shortcuts, and run it. Allow access to Files and Reminders when prompted.
 
-<img src="assets/report-preview.png" width="360" alt="Example Loaner report with outstanding and returned items">
+No third-party apps or accounts required.
 
-*Illustrative report with sample data.*
+---
 
-## Installation
+## 📋 What Loaner Does
 
-[Download Loaner for Apple Shortcuts](https://www.icloud.com/shortcuts/06816c9913814014be288070b650ba77)
+| Feature | What it does |
+| --- | --- |
+| Loan an item | Record the item, borrower and date it was lent. |
+| Automatic reminders | Creates an Apple Reminder for 14 days after the loan date at 5 p.m. |
+| Mark as returned | Select an outstanding loan and record its return, without losing its history. |
+| Loan report | View outstanding loans and returned items in one formatted report. |
+| Report preferences | Choose how much returned history appears, with 90 days as the default. |
+| Data management | Preview or share your saved JSON, clear returned history, or reset all data with typed confirmation. |
+| Circular menus | Complete multiple tasks without restarting the shortcut. |
+| Automatic updates | Check GitHub at startup and offer an updated shortcut when a newer build is available. |
 
-On first run, allow access to Files and Reminders.
+---
 
-## Your data
+## 📦 How It Works
 
-Loaner saves a separate `Loaner.json` file in the Shortcuts folder in Files (iCloud Drive). It is not uploaded to GitHub or sent to an external service. iCloud may sync it between your own devices.
+1. **Loan an item:** Enter what you lent, the date and the person's name. Loaner saves the record and creates your reminder.
+2. **View your report:** See what's still out, who has it and what has come back.
+3. **Mark it returned:** Select the loan when the item comes home. Loaner keeps the original loan date and records the return date.
 
-The JSON file is created only when missing, without overwriting an existing file. Updates install a new shortcut, not a new database. Your existing loan history remains in the same file. You can preview or share a copy from Settings.
+## 📊 Your Loan Report
 
-Example (fictional data):
+<div align="center">
+  <img src="assets/report-preview.png" width="360" alt="Example Loaner report showing outstanding and returned items">
+  <p><em>Illustrative report with sample data.</em></p>
+</div>
 
-```json
-{
-  "schema": "1",
-  "report_days": "90",
-  "loan_20261209101500000": "[OUT] Dec 9, 2026 | Alex | Socket set",
-  "loan_20261209101600000": "[RETURNED] Dec 8, 2026 | Sam | Oscillating tool",
-  "returned_at_loan_20261209101600000": "20261209"
-}
-```
+- **Still out:** Oldest loans first, so the items that have been gone the longest are easy to spot.
+- **Returned:** Most recent returns first, with both loan and return dates.
+- **History control:** Returned history defaults to 90 days. Change the report preferences to show more or less history without deleting your saved records.
 
-## Update manifest
+---
 
-The startup updater reads `latest.json`. Maintainers publish the signed iCloud URL and increment the build number when releasing a new version. iOS requires approval to import an updated shortcut.
+## ⚙️ Settings
 
-## About
+- **Report Preferences:** Control the amount of returned history displayed in the report.
+- **Clear Returned History:** Remove completed loans only, leaving outstanding loans intact.
+- **Saved JSON:** View or share a copy of your loan database.
+- **Erase All Data:** Reset your entire loan history using a typed confirmation.
+- **SurfKraken GitHub:** Visit the creator's repository.
 
-Created by 🐙SurfKraken.
+---
 
-[More shortcuts from SurfKraken](https://github.com/surfkraken)
+## 📢 Updates
+
+### Version 1.0 | Build 108
+
+- Chronological reports, including loan and return dates.
+- Configurable returned history with a 90-day default.
+- Persistent Settings navigation.
+- Case-sensitive confirmation safeguards for destructive actions.
+- Automatic startup update checks using numeric build comparisons.
+- Existing loan data is kept separate from the shortcut itself.
+
+Loaner checks [latest.json](latest.json) when it launches. When a newer build is available, it offers the signed iCloud download. Apple Shortcuts requires your approval to import the update.
+
+---
+
+## 🔒 Your Data Stays Yours
+
+Loaner stores its records in a separate `Loaner.json` file in the Shortcuts folder in iCloud Drive. The loan database is not sent to GitHub or an external service. iCloud may sync it between your own devices.
+
+Installing an updated shortcut does not replace the existing database. The file is created only if it is missing.
+
+Need a backup? Open **Settings → Saved JSON** to preview or share a copy. Clearing returned history and erasing all data are separate, intentional actions.
+
+---
+
+## 🐙 About SurfKraken
+
+Loaner is built with Apple Shortcuts for people who lend things out and actually want them back.
+
+Created by **🐙SurfKraken**.
+
+[More shortcuts from SurfKraken](https://github.com/surfkraken/)
