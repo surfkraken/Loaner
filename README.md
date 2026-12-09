@@ -25,7 +25,7 @@ Loaner is an Apple Shortcut that tracks what you've lent out, who has it, when t
 
 ## Installation
 
-[Download Loaner for Apple Shortcuts](https://www.icloud.com/shortcuts/78b37cc7123245f79ace44a0fea8219c)
+[Download Loaner for Apple Shortcuts](https://www.icloud.com/shortcuts/06816c9913814014be288070b650ba77)
 
 On first run, allow access to Files and Reminders.
 
